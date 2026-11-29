@@ -184,6 +184,55 @@ def check_saved_image(folder, name):
         raise Invalid('The saved image is missing or changed. Check the recovery folder before using it.')
 
 
+def facebook_attempt(target):
+    """Keep the known facts of a submitted attempt before the working state changes."""
+    attempts = target.setdefault('attempts', [])
+    number = target['submissions']
+    if attempts and attempts[-1]['number'] == number:
+        return attempts[-1]
+    attempt = {'number': number, 'profile': target['profile']}
+    if target['attempt_image']:
+        attempt.update(image=target['attempt_image'], caption=target['caption'])
+        for key in ('audience', 'approval'):
+            if key in target:
+                attempt[key] = target[key]
+    else:
+        previous = target['observation']
+        if previous and previous.get('submission_failure'):
+            attempt['failure'] = previous
+    attempts.append(attempt)
+    return attempt
+
+
+def facebook_post(record, target, evidence):
+    image_hash = evidence.get('matched_image_sha256')
+    caption = evidence.get('caption')
+    matches = [attempt for attempt in target.get('attempts', ())
+               if 'image' in attempt and attempt['image'].split('.')[0] == image_hash
+               and attempt['caption'] == caption]
+    if matches:
+        # Identical content can belong to several attempts. Compare only when
+        # the matching attempts agree on the expected audience.
+        audiences = {attempt.get('audience') for attempt in matches}
+        return matches[0]['image'], audiences.pop() if len(audiences) == 1 else None
+    if not target['submissions']:
+        image = target['preview'] or record['selected']
+        if image.split('.')[0] == image_hash and target['caption'] == caption:
+            return image, target.get('audience')
+    raise Invalid('The observed image and caption must match the exact post.')
+
+
+def audience_receipt(shown, expected, missing):
+    if shown is None:
+        status = missing
+    elif expected is None:
+        status = 'expected_unknown'
+    else:
+        status = 'matched' if shown == expected else 'different'
+    return {'published_audience': shown, 'published_expected_audience': expected,
+            'published_audience_status': status}
+
+
 def observe(record, platform, target, evidence, now, folder):
     if not isinstance(evidence, dict):
         raise Invalid('Supply a destination observation from the live browser.')
@@ -201,24 +250,41 @@ def observe(record, platform, target, evidence, now, folder):
         'absent': {'composer', 'prior_action_settled', 'recent_posts_checked', 'matched_image_sha256', 'submission_failure'},
         'unknown': set(),
     }
+    if platform == 'Facebook':
+        allowed['published'].add('audience_unavailable')
+        allowed['unresolved'] = {'recent_posts_checked'}
     if outcome not in allowed:
-        raise Invalid('Use the observed result published, absent or unknown.')
+        raise Invalid('Use a valid observed result for this destination.')
     if evidence.keys() - (common | allowed[outcome]):
         raise Invalid('Use only the evidence fields for this observed result.')
     note = evidence.get('detail')
     if not isinstance(note, str) or not note.strip() or len(note) > 1000:
         raise Invalid('Describe what the destination actually showed, in at most 1,000 characters.')
+    if target['phase'] == 'closed_unresolved' and outcome not in ('published', 'absent'):
+        raise Invalid('This Facebook delivery is closed as unresolved. Record a matching post or a settled failure.')
+    attempt = facebook_attempt(target) if platform == 'Facebook' and target['submissions'] else None
     if outcome == 'published':
         if profile(platform, evidence.get('author_profile')) != profile(platform, target['profile']):
             raise Invalid('The published author does not match this destination.')
-        image = target['attempt_image'] or target['preview'] or record['selected']
+        if platform == 'Facebook':
+            image, expected = facebook_post(record, target, evidence)
+        else:
+            image = target['attempt_image'] or target['preview'] or record['selected']
+            if (evidence.get('matched_image_sha256') != image.split('.')[0]
+                    or evidence.get('caption') != target['caption']):
+                raise Invalid('The observed image and caption must match the exact post.')
         if image != record['selected']:
             check_saved_image(folder, image)
-        if (evidence.get('matched_image_sha256') != image.split('.')[0]
-                or evidence.get('caption') != target['caption']):
-            raise Invalid('The observed image and caption must match the exact post.')
         link = checked_link(platform, target, evidence.get('permalink'))
-        if 'audience' in evidence:
+        if platform == 'Facebook':
+            if 'audience' in evidence and 'audience_unavailable' not in evidence:
+                shown = audience_label(evidence['audience'])
+            elif 'audience' not in evidence and evidence.get('audience_unavailable') is True:
+                shown = None
+            else:
+                raise Invalid('Inspect the published audience and supply its label or audience_unavailable: true, exclusively.')
+            target.update(audience_receipt(shown, expected, 'unavailable'))
+        elif 'audience' in evidence:
             shown = audience_label(evidence['audience'])
             if target.get('audience') is not None and shown != target['audience']:
                 raise Invalid('The published audience differs from the plan. Record unknown and report the discrepancy.')
@@ -242,7 +308,15 @@ def observe(record, platform, target, evidence, now, folder):
         approval = target.get('approval')
         if target['attempt_image'] and approval and approval['image'] != record['selected']:
             invalidate_approval(target)
+        if attempt is not None and target['attempt_image']:
+            attempt['failure'] = dict(evidence)
         target.update(phase='attached' if preview else 'ready', preview=preview, attempt_image=None)
+    elif outcome == 'unresolved':
+        require_phase(target, 'awaiting_post', 'check_destination')
+        if attempt is None or not target['attempt_image'] or evidence.get('recent_posts_checked') is not True:
+            raise Invalid('Inspect recent posts for this account before closing a pending Facebook submission as unresolved.')
+        attempt['closure'] = dict(evidence)
+        target['phase'] = 'closed_unresolved'
     else:
         target['phase'] = 'check_destination'
     target['observation'] = {'result': outcome, 'checked_at': evidence['checked_at'], 'detail': note}
@@ -251,12 +325,14 @@ def observe(record, platform, target, evidence, now, folder):
     target['changed_at'] = now
 
 
-def require_current_retry_check(target, now):
+def require_current_retry_check(target, now, *, required=False):
     previous = target['observation']
     if previous and previous['result'] == 'absent':
         checked = datetime.fromisoformat(previous['checked_at'].replace('Z', '+00:00')).timestamp()
         if now - checked > OBSERVATION_LIFETIME:
             raise Invalid('The retry check expired. Inspect the live destination and composer again.')
+    elif required:
+        raise Invalid('Check the settled composer and recent posts for every destination before retrying.')
 
 
 def invalidate_approval(target):
@@ -270,7 +346,7 @@ def select_image(record, folder, source, now):
         return False
     record['selected'] = selected
     for target in record['destinations'].values():
-        if target['phase'] == 'verified':
+        if target['phase'] in ('verified', 'closed_unresolved'):
             continue
         approval = target.get('approval')
         if not (target['attempt_image'] and approval and approval['image'] == target['attempt_image']):
@@ -349,11 +425,13 @@ def approve(record, platforms):
     return bool(changes)
 
 
-def submission_approval(target, selected, audience, confirm_preview):
-    if not (confirm_preview or audience is not None or target.get('audience')
+def submission_approval(platform, target, selected, audience, confirm_preview):
+    if not (platform == 'Facebook' or confirm_preview or audience is not None or target.get('audience')
             or target.get('approval') or target.get('approval_required')):
         return None  # Legacy submission without audience tracking or an approval scope.
     observed = audience_label(audience)
+    if platform == 'Facebook' and not confirm_preview and 'audience' not in target:
+        raise Invalid('Revise the Facebook plan with its displayed audience, then record user approval before submitting.')
     if 'audience' in target and observed != target['audience']:
         raise Invalid('The visible audience must match the saved destination audience exactly.')
     scope = approval_scope(target, selected, observed)
@@ -370,7 +448,7 @@ def submit(record, args, platform, target, now):
         require_phase(target, 'attached')
         if target['preview'] != selected:
             raise Invalid('Check the latest selected image in the live composer.')
-    group = [(target, args.audience)]
+    group = [(platform, target, args.audience)]
     if platform == 'Instagram' and not (args.facebook_profile or args.facebook_off):
         raise Invalid('Inspect the Instagram cross-post switch and specify its Facebook profile or --facebook-off.')
     if platform != 'Instagram' and args.facebook_off:
@@ -383,19 +461,26 @@ def submit(record, args, platform, target, now):
                 or profile('Facebook', args.facebook_profile) != profile('Facebook', facebook['profile'])):
             raise Invalid('The Facebook cross-post destination must match the authorized account.')
         require_phase(facebook, 'ready')
-        require_current_retry_check(facebook, now)
         if facebook['caption'] != target['caption']:
             raise Invalid('Instagram and Facebook cross-posting requires the same exact caption for both destinations.')
-        group.append((facebook, args.facebook_audience))
+        group.append(('Facebook', facebook, args.facebook_audience))
 
-    approvals = [submission_approval(item, selected, label, args.confirm_preview) for item, label in group]
+    retry = any(item['submissions'] for _, item, _ in group)
+    for _, item, _ in group:
+        require_current_retry_check(item, now, required=retry)
+    approvals = [submission_approval(name, item, selected, label, args.confirm_preview)
+                 for name, item, label in group]
     target['preview'] = selected
-    for (item, _), scope in zip(group, approvals):
+    for (name, item, _), scope in zip(group, approvals):
+        if name == 'Facebook' and item['submissions']:
+            facebook_attempt(item)
         if scope is not None:
             item.update(audience=scope['audience'], approval=scope)
             item.pop('approval_required', None)
         item.update(phase='awaiting_post', attempt_image=selected,
                     submissions=item['submissions'] + 1, changed_at=now)
+        if name == 'Facebook':
+            facebook_attempt(item)['submitted_at'] = now
 
 
 def update(record, args, folder, now):
@@ -410,7 +495,8 @@ def update(record, args, folder, now):
     if args.operation == 'resume':
         for target in targets.values():
             if target['phase'] != 'verified':
-                target['phase'] = 'check_destination'
+                if target['phase'] != 'closed_unresolved':
+                    target['phase'] = 'check_destination'
                 target['check_after'] = now
         return
     platform = args.platform
@@ -426,10 +512,9 @@ def update(record, args, folder, now):
         raise Invalid('The active account must match the destination.')
     if args.sha256 != record['selected'].split('.')[0]:
         raise Invalid('The image selection has changed. Inspect the latest image.')
-    if args.operation in ('attach', 'submit'):
-        require_current_retry_check(target, now)
     if args.operation == 'attach':
         require_phase(target, 'ready')
+        require_current_retry_check(target, now, required=bool(target['submissions']))
         target.update(phase='attaching', preview=None)
     elif args.operation == 'preview':
         require_phase(target, 'attaching')
@@ -442,7 +527,12 @@ def update(record, args, folder, now):
 def result(record, job, folder, now):
     image = record['selected']
     check_saved_image(folder, image)
-    return dict(record, job=job, selected_path=str(folder / image),
+    targets = record['destinations']
+    facebook = targets.get('Facebook')
+    if facebook and facebook['phase'] == 'verified' and 'published_audience_status' not in facebook:
+        targets = dict(targets, Facebook=dict(facebook, **audience_receipt(
+            facebook.get('published_audience'), facebook.get('audience'), 'unrecorded')))
+    return dict(record, destinations=targets, job=job, selected_path=str(folder / image),
                 elapsed_seconds={p: max(0, int(now - t['changed_at'])) for p, t in record['destinations'].items()})
 
 
@@ -450,9 +540,14 @@ def progress(record, platform, now):
     target = record['destinations'].get(platform)
     if target is None:
         raise Invalid('This platform is outside the saved post destinations.')
-    return {'platform': platform, 'phase': target['phase'], 'version': record['version'],
-            'elapsed_seconds': max(0, int(now - target['changed_at'])),
-            'preview': target['preview'], 'submissions': target['submissions'], 'permalink': target['permalink']}
+    progress = {'platform': platform, 'phase': target['phase'], 'version': record['version'],
+                'elapsed_seconds': max(0, int(now - target['changed_at'])),
+                'preview': target['preview'], 'submissions': target['submissions'], 'permalink': target['permalink']}
+    if platform == 'Facebook' and target['phase'] == 'verified':
+        progress.update(audience_receipt(target.get('published_audience'),
+                                         target.get('published_expected_audience', target.get('audience')),
+                                         target.get('published_audience_status', 'unrecorded')))
+    return progress
 
 
 def run(args):
@@ -488,7 +583,10 @@ def run(args):
                 record['version'] += 1
         response = result(record, args.job, folder, now)
         if not read_only:
-            atomic_write(path, json.dumps(record, ensure_ascii=False).encode('utf-8'))
+            payload = json.dumps(record, ensure_ascii=False).encode('utf-8')
+            if len(payload) > RECORD_LIMIT:
+                raise Invalid('This change would exceed the recovery record size limit. The saved record was kept.')
+            atomic_write(path, payload)
         return response
 
 

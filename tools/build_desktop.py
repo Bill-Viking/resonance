@@ -45,7 +45,7 @@ PRIVATE_NAME = re.compile(r'(?:^|/)(?:docs/internal|experiments|private|data|bac
                           r'(?:^|/)(?:STATUS\.md|OPENER[^/]*\.md|\.env[^/]*|[^/]*\.sqlite[^/]*|[^/]*\.db[^/]*|[^/]*\.log)$')
 # The packaged files. Python modules are frozen into the app; the same source ships as data
 # only because the assistant commands (python3 monitor.py ...) run from the app's data root.
-SOURCE_MODULES = ('assistant_kit.py', 'image_post.py', 'monitor.py', 'policy.py', 'reader_checks.py', 'samples.py', 'server.py', 'workflow.py')
+SOURCE_MODULES = ('assistant_kit.py', 'delete_batch_cli.py', 'deletion_batch.py', 'image_post.py', 'monitor.py', 'policy.py', 'reader_checks.py', 'samples.py', 'server.py', 'workflow.py')
 NOTICES = 'THIRD-PARTY-NOTICES.txt'
 NOTICE_PATHS = {'darwin': f'{APP_NAME}.app/Contents/Resources/{NOTICES}',
                 'win32': f'{APP_NAME}/_internal/{NOTICES}'}

@@ -51,7 +51,10 @@ class ImageRecoveryTests(unittest.TestCase):
         self.state = self.call('start', job, '--image', str(self.image), '--plan', self.plan_file(plan))
 
     def saved_record(self):
-        return (self.root / 'workspace' / 'image-posts' / ('post-' + self.job) / 'state.json').read_bytes()
+        return self.record_path().read_bytes()
+
+    def record_path(self):
+        return self.root / 'workspace' / 'image-posts' / ('post-' + self.job) / 'state.json'
 
     def call(self, *args, error=None):
         out, err = io.StringIO(), io.StringIO()
@@ -117,10 +120,13 @@ class ImageRecoveryTests(unittest.TestCase):
         self.call('status', 'demo', error='missing or changed')
 
     def test_cross_post_partial_delivery_blocks_blind_retries(self):
+        self.revise({'Facebook': {'audience': 'Friends'}})
+        self.act('approve', 'Facebook')
         self.browser('attach', 'Instagram')
         self.browser('preview', 'Instagram')
         self.browser('submit', 'Instagram', error='cross-post switch')
-        self.browser('submit', 'Instagram', '--facebook-profile', self.plan['Facebook']['profile'])
+        self.browser('submit', 'Instagram', '--facebook-profile', self.plan['Facebook']['profile'],
+                     '--facebook-audience', 'Friends')
         self.assertIsNone(self.state['destinations']['Facebook']['preview'])
         self.act('resume')
         self.published('Instagram', 'https://www.instagram.com/p/synthetic_photo/')
@@ -132,7 +138,7 @@ class ImageRecoveryTests(unittest.TestCase):
                      recent_posts_checked=True, error='confirms the submission failed')
         self.observe('X', 'absent', prior_action_settled=True, composer='empty', recent_posts_checked=True)
         self.browser('attach', 'X')
-        self.published('Facebook', 'https://facebook.com/synthetic_user/posts/synthetic_post')
+        self.published('Facebook', 'https://facebook.com/synthetic_user/posts/synthetic_post', audience='Friends')
         self.assertEqual(receipt, self.state['destinations']['Instagram'])
         self.assertEqual(self.state['destinations']['Facebook']['submissions'], 1)
         self.assertEqual(self.state['destinations']['X']['phase'], 'attaching')
@@ -173,10 +179,242 @@ class ImageRecoveryTests(unittest.TestCase):
         self.assertIsNone(self.state['destinations']['Facebook']['permalink'])
         self.browser('attach', 'Facebook', error='before another attempt')
         link = 'https://facebook.com/synthetic_user/posts/synthetic_post'
-        self.published('Facebook', link, audience='Public', error='published audience')
         self.published('Facebook', link, audience='Friends')
         self.assertEqual(self.state['destinations']['Facebook']['published_audience'], 'Friends')
+        self.assertEqual(self.state['destinations']['Facebook']['published_audience_status'], 'matched')
         self.assertEqual(self.state['destinations']['Facebook']['permalink'], link)
+
+    def test_legacy_facebook_submit_requires_displayed_scope_and_saved_approval(self):
+        facebook = self.plan['Facebook']['profile']
+        wrong = 'https://facebook.com/another_user'
+        for platform in ('Facebook', 'Instagram'):
+            with self.subTest(platform=platform):
+                self.start(self.plan, 'legacy-' + platform.lower())
+                self.browser('attach', platform)
+                self.browser('preview', platform)
+                if platform == 'Instagram':
+                    displayed = ('--facebook-profile', facebook)
+                    label_flag = '--facebook-audience'
+                    self.browser('submit', platform, '--facebook-profile', wrong, '--facebook-audience', 'Friends',
+                                 error='account')
+                else:
+                    displayed = ()
+                    label_flag = '--audience'
+                    self.browser('submit', platform, label_flag, 'Friends', profile=wrong, error='account')
+                self.browser('submit', platform, *displayed, error='audience')
+                self.browser('submit', platform, *displayed, label_flag, '  ', error='nonblank audience')
+                self.browser('submit', platform, *displayed, label_flag, 'Friends', error='Revise the Facebook plan')
+                self.revise({'Facebook': {'audience': 'Friends'}})
+                self.browser('submit', platform, *displayed, label_flag, 'Friends', error='approval')
+                self.act('approve', 'Facebook')
+                self.browser('submit', platform, *displayed, label_flag, 'Public', error='audience')
+                self.browser('submit', platform, *displayed, label_flag, 'Friends')
+                target = self.state['destinations']['Facebook']
+                self.assertEqual((target['phase'], target['submissions']), ('awaiting_post', 1))
+                self.assertEqual(target['attempts'][0]['approval'], target['approval'])
+
+    def test_close_linked_no_show_and_reconcile_original_image_after_reconnect(self):
+        self.browser('attach', 'Instagram')
+        self.browser('submit', 'Instagram', '--confirm-preview', '--audience', 'Followers',
+                     '--facebook-profile', self.plan['Facebook']['profile'], '--facebook-audience', 'Friends')
+        self.published('Instagram', 'https://instagram.com/p/synthetic_photo/')
+        instagram = self.state['destinations']['Instagram']
+        submitted = self.state['selected']
+        self.observe('Facebook', 'unresolved', error='Inspect recent posts')
+        self.observe('Facebook', 'unresolved', recent_posts_checked=True,
+                     profile='https://facebook.com/another_user', error='account')
+        self.observe('Facebook', 'unresolved', recent_posts_checked=True,
+                     checked_at='2020-01-01T00:00:00Z', error='fresh observation')
+        self.observe('Facebook', 'unresolved', recent_posts_checked=True)
+        closed = self.state['destinations']['Facebook']
+        self.assertEqual((closed['phase'], closed['permalink'], closed['attempt_image']),
+                         ('closed_unresolved', None, submitted))
+        attempt = closed['attempts'][0]
+        self.assertTrue(attempt['closure']['recent_posts_checked'])
+        self.assertEqual(attempt['approval'], closed['approval'])
+        self.act('resume')
+        self.image.write_bytes(png((10, 80, 60)))
+        self.act('select', '--image', str(self.image))
+        self.revise({'X': {'caption': 'An unrelated synthetic draft'}})
+        self.assertEqual(self.call('watch', self.job, 'Facebook')['phase'], 'closed_unresolved')
+        self.assertEqual(self.state['destinations']['Facebook']['attempts'], [attempt])
+        self.assertEqual(self.state['destinations']['Facebook']['approval'], closed['approval'])
+        self.assertEqual(self.state['destinations']['Instagram'], instagram)
+        self.browser('attach', 'Facebook', error='closed_unresolved')
+        self.browser('submit', 'Facebook', '--confirm-preview', '--audience', 'Friends', error='closed_unresolved')
+        self.revise(remove=('Facebook',), error='never been submitted')
+        self.revise({'Facebook': {'caption': 'A replacement synthetic caption'}}, error='pending submission')
+        self.observe('Facebook', 'unknown', error='closed as unresolved')
+        self.observe('Facebook', 'absent', composer='empty', recent_posts_checked=True,
+                     prior_action_settled=True, error='confirms the submission failed')
+        self.published('Facebook', 'https://facebook.com/synthetic_user/posts/111', audience='Friends',
+                       error='image and caption')
+        self.published('Facebook', 'https://facebook.com/synthetic_user/posts/111', audience='Friends',
+                       matched_image_sha256=submitted.split('.')[0])
+        target = self.state['destinations']['Facebook']
+        self.assertEqual((target['phase'], target['published_image'], target['submissions']), ('verified', submitted, 1))
+        self.assertEqual(target['attempts'], [attempt])
+        self.assertNotEqual(self.state['selected'], submitted)
+        self.assertEqual(self.state['destinations']['Instagram'], instagram)
+
+    def test_closed_facebook_reopens_with_confirmed_failure_and_keeps_prior_attempts(self):
+        self.browser('attach', 'Facebook')
+        self.browser('submit', 'Facebook', '--confirm-preview', '--audience', 'Friends')
+        self.observe('Facebook', 'unresolved', recent_posts_checked=True)
+        original = self.state['selected']
+        self.image.write_bytes(png((10, 80, 60)))
+        caption = 'New synthetic caption'
+        self.revise(image=self.image)
+        self.act('resume')
+        old_check = datetime.now(timezone.utc).isoformat()
+        self.act('resume')
+        settled = {'composer': 'empty', 'recent_posts_checked': True, 'prior_action_settled': True,
+                   'submission_failure': 'Platform explicitly reported failure'}
+        self.observe('Facebook', 'absent', **{**settled, 'prior_action_settled': False}, error='settled composer')
+        self.observe('Facebook', 'absent', **settled, checked_at=old_check, error='fresh observation')
+        self.observe('Facebook', 'absent', **settled)
+        failed = self.state['destinations']['Facebook']['attempts'][0]
+        self.assertEqual(failed['image'], original)
+        self.assertEqual(failed['closure']['result'], 'unresolved')
+        self.assertEqual(failed['failure']['submission_failure'], settled['submission_failure'])
+        self.revise({'Facebook': {'caption': caption, 'audience': 'Public'}})
+        self.published('Facebook', 'https://facebook.com/synthetic_user/posts/111',
+                       audience='Public', caption=caption, error='image and caption')
+        self.browser('attach', 'Facebook')
+        self.browser('submit', 'Facebook', '--confirm-preview', '--audience', 'Public')
+        first, second = self.state['destinations']['Facebook']['attempts']
+        self.assertEqual(first, failed)
+        self.assertEqual((second['number'], second['image'], second['caption']), (2, self.state['selected'], caption))
+        self.published('Facebook', 'https://facebook.com/synthetic_user/posts/111', audience='Friends',
+                       matched_image_sha256=original.split('.')[0])
+        target = self.state['destinations']['Facebook']
+        self.assertEqual(target['published_expected_audience'], 'Friends')
+        self.assertEqual(target['published_audience_status'], 'matched')
+        self.assertEqual(target['published_image'], original)
+        self.assertEqual(target['audience'], 'Public')
+        self.browser('attach', 'Facebook', error='verified permalink')
+
+    def test_facebook_audience_discrepancy_is_a_verified_post(self):
+        self.browser('attach', 'Facebook')
+        self.browser('submit', 'Facebook', '--confirm-preview', '--audience', 'Friends')
+        link = 'https://facebook.com/synthetic_user/posts/111'
+        for fields in ({}, {'audience': '  '}, {'audience_unavailable': False},
+                       {'audience': 'Friends', 'audience_unavailable': True}):
+            with self.subTest(fields=fields):
+                self.published('Facebook', link, **fields, error='audience')
+        self.published('Facebook', link, audience='Public')
+        target = self.state['destinations']['Facebook']
+        self.assertEqual((target['phase'], target['permalink'], target['audience']), ('verified', link, 'Friends'))
+        self.assertEqual(target['published_audience'], 'Public')
+        self.assertEqual(target['published_expected_audience'], 'Friends')
+        self.assertEqual(target['published_audience_status'], 'different')
+        self.assertEqual(self.call('watch', self.job, 'Facebook')['published_audience_status'], 'different')
+        self.observe('Facebook', 'absent', error='verified permalink')
+        self.browser('attach', 'Facebook', error='verified permalink')
+
+    def test_facebook_audience_unavailable_and_format_one_receipts(self):
+        self.browser('attach', 'Facebook')
+        self.browser('submit', 'Facebook', '--confirm-preview', '--audience', 'Friends')
+        link = 'https://facebook.com/synthetic_user/posts/111'
+        self.published('Facebook', link, audience_unavailable=True)
+        target = self.state['destinations']['Facebook']
+        self.assertEqual((target['phase'], target['permalink']), ('verified', link))
+        self.assertIsNone(target['published_audience'])
+        self.assertEqual(target['published_audience_status'], 'unavailable')
+
+        record = json.loads(self.saved_record())
+        old = record['destinations']['Facebook']
+        for key in ('published_audience', 'published_audience_status', 'published_expected_audience', 'attempts'):
+            old.pop(key)
+        self.record_path().write_text(json.dumps(record))
+        snapshot = self.saved_record()
+        read = self.call('status', self.job)['destinations']['Facebook']
+        self.assertEqual(read['permalink'], link)
+        self.assertEqual(read['published_audience_status'], 'unrecorded')
+        self.assertIsNone(read['published_audience'])
+        self.assertEqual(self.call('watch', self.job, 'Facebook')['published_audience_status'], 'unrecorded')
+        self.assertEqual(self.saved_record(), snapshot)
+
+        self.start(self.plan, 'legacy-unscoped-attempt')
+        self.browser('attach', 'Facebook')
+        self.browser('submit', 'Facebook', '--confirm-preview', '--audience', 'Friends')
+        record = json.loads(self.saved_record())
+        old = record['destinations']['Facebook']
+        for key in ('audience', 'approval', 'attempts'):
+            old.pop(key)
+        self.record_path().write_text(json.dumps(record))
+        self.published('Facebook', link, audience='Friends')
+        target = self.state['destinations']['Facebook']
+        self.assertEqual(target['published_audience_status'], 'expected_unknown')
+        self.assertIsNone(target['published_expected_audience'])
+        self.assertEqual(target['published_audience'], 'Friends')
+        self.assertEqual(set(target['attempts'][0]), {'number', 'profile', 'image', 'caption'})
+
+    def test_facebook_oversized_retry_keeps_readable_record_and_cannot_submit(self):
+        self.browser('attach', 'Facebook')
+        self.browser('submit', 'Facebook', '--confirm-preview', '--audience', 'Friends')
+        self.observe('Facebook', 'absent', composer='empty', recent_posts_checked=True,
+                     prior_action_settled=True, submission_failure='Platform explicitly reported failure')
+        self.browser('attach', 'Facebook')
+        with patch.object(image_post, 'RECORD_LIMIT', len(self.saved_record()) + 20):
+            self.browser('submit', 'Facebook', '--confirm-preview', '--audience', 'Friends',
+                         error='recovery record size limit')
+            target = self.call('status', self.job)['destinations']['Facebook']
+        self.assertEqual((target['phase'], target['submissions']), ('attaching', 1))
+        self.assertEqual(len(target['attempts']), 1)
+
+    def test_linked_retry_checks_freshness_for_both_destinations(self):
+        args = ('--confirm-preview', '--audience', 'Followers', '--facebook-profile',
+                self.plan['Facebook']['profile'], '--facebook-audience', 'Friends')
+        settled = {'recent_posts_checked': True, 'prior_action_settled': True,
+                   'submission_failure': 'Platform explicitly reported failure'}
+        for expired, fresh in (('Facebook', 'Instagram'), ('Instagram', 'Facebook')):
+            with self.subTest(expired=expired):
+                self.start(self.plan, 'expiry-' + expired.lower())
+                self.browser('attach', 'Instagram')
+                self.browser('submit', 'Instagram', *args)
+                sequence = image_post.time.time() + 601
+
+                def inspect(platform, checked_at=None):
+                    fields = dict(settled, composer='empty')
+                    if platform == 'Instagram':
+                        fields.update(composer='selected_image', matched_image_sha256=self.state['selected'].split('.')[0])
+                    if checked_at is not None:
+                        fields['checked_at'] = checked_at
+                    self.observe(platform, 'absent', **fields)
+
+                inspect(expired)
+                with patch.object(image_post.time, 'time', return_value=sequence):
+                    checked_at = datetime.fromtimestamp(sequence, timezone.utc).isoformat()
+                    inspect(fresh, checked_at)
+                    self.browser('submit', 'Instagram', *args, error='retry check expired')
+                    inspect(expired, checked_at)
+                    self.browser('submit', 'Instagram', *args)
+                for platform in ('Instagram', 'Facebook'):
+                    self.assertEqual(self.state['destinations'][platform]['submissions'], 2)
+
+    def test_instagram_retry_checks_new_linked_destination_and_excludes_closed_one(self):
+        primary = ('--confirm-preview', '--audience', 'Followers')
+        linked = ('--facebook-profile', self.plan['Facebook']['profile'], '--facebook-audience', 'Friends')
+        settled = {'recent_posts_checked': True, 'prior_action_settled': True}
+        self.browser('attach', 'Instagram')
+        self.browser('submit', 'Instagram', *primary, '--facebook-off')
+
+        def inspect_instagram():
+            self.observe('Instagram', 'absent', **settled, composer='selected_image',
+                         matched_image_sha256=self.state['selected'].split('.')[0],
+                         submission_failure='Platform explicitly reported failure')
+
+        inspect_instagram()
+        self.browser('submit', 'Instagram', *primary, *linked, error='every destination')
+        self.observe('Facebook', 'absent', **settled, composer='empty')
+        self.browser('submit', 'Instagram', *primary, *linked)
+        inspect_instagram()
+        self.browser('submit', 'Instagram', *primary, *linked, error='awaiting_post')
+        self.observe('Facebook', 'unresolved', recent_posts_checked=True)
+        self.browser('submit', 'Instagram', *primary, *linked, error='closed_unresolved')
+        self.browser('submit', 'Instagram', *primary, '--facebook-off')
+        self.assertEqual(self.state['destinations']['Facebook']['submissions'], 1)
 
     def test_instagram_only_confirmation_and_later_independent_destinations(self):
         self.start({'Instagram': dict(self.plan['Instagram'], audience='Public')}, 'separate')

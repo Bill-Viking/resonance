@@ -938,12 +938,18 @@ def monitor_run_record(data, account_ids):
                         workflow.normalize_source(edit['source_url']) != workflow.normalize_source(finding['source_url']) or
                         not instant(data['started_at']) <= instant(edit['checked_at']) <= instant(data['completed_at'])):
                     raise Invalid('An edit observation must describe this exact finding source during the report.')
-    if type(data['requests']) is not list or len(data['requests']) > 1000:
+    validate_request_outcomes(data['requests'])
+    return data
+
+
+def validate_request_outcomes(outcomes):
+    """Validate the same exact-target receipt fields for reports and individual batch results."""
+    if type(outcomes) is not list or len(outcomes) > 1000:
         raise Invalid('A monitoring report must contain at most 1000 request outcomes.')
     outcome_ids, targets = set(), set()
     keys = {'id', 'target_type', 'account_id', 'source_key', 'evidence_fingerprint', 'outcome',
             'reason', 'receipt_url', 'receipt_note', 'next_move'}
-    for outcome in data['requests']:
+    for outcome in outcomes:
         fields(outcome, keys | {'reconcile'}, keys)
         outcome.setdefault('reconcile', False)
         keys_with_reconcile = keys | {'reconcile'}
@@ -976,7 +982,7 @@ def monitor_run_record(data, account_ids):
                                      not outcome['reason'].strip() or not outcome['receipt_url'] or
                                      not outcome['receipt_note'].strip()):
             raise Invalid('Explicit reconciliation requires verified or reopened plus a reason, result URL, and note.')
-    return data
+    return outcomes
 
 
 def learned_proposals_record(data):

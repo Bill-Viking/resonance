@@ -38,11 +38,34 @@ and audience. A revision can add a destination while another submission is
 pending. The pending attempt and a verified destination's receipt keep their
 original content. One linked submission records both attempts before the
 click. Each destination still needs its own observed post and permalink.
+Both Facebook submission paths check the displayed profile and audience
+against the approved scope. Closing an uncertain Facebook delivery keeps
+the attempt and blocks another submission. A later observation can establish
+delivery or record an explicit platform failure. A published Facebook receipt
+records the observed audience or the assistant's finding that the label
+was unavailable. A mismatch retains the delivery link and the original plan.
 The assistant supplies live observations through its own browser tools. RES
 cannot independently authenticate the observations or detect an upload made
 outside this workflow. Recovery files stay outside portable JSON backups and
 sample workspaces. They remain on disk until you remove that job's folder.
 Removing a job also removes its delivery history.
+
+Named deletion batches store their full reviewed text, account and source
+bindings, scope digest, local decision and request-bound identity check IDs
+under `deletion-batches` in the private data folder. These files stay outside
+portable backups. The existing database holds the durable attempts and their
+observed outcomes. Saving a combined receipt writes a snapshot with a timestamp
+to `deletion-batches/batch-<name>.receipt.json` through the same helper.
+
+The command accepts bounded JSON on standard input. Its operations apply to
+queued deletions and their receipts. It accepts no command-line arguments,
+caller-selected output paths, shell commands or provider actions. The
+assistant attests that the user confirmed the exact preview. The digest
+identifies that preview. Human identity and live browser observations remain
+the assistant's responsibility. The host controls the local permission.
+RES never installs a permission rule. Where the host can remember the
+verified kit command, one grant can cover later batches from that same path.
+Each new scope still needs its own decision.
 
 The social inbox workspace keeps entered summaries and reply drafts in tab
 memory. Reloading or closing the page clears them. These entries stay outside

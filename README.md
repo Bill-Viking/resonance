@@ -2,7 +2,7 @@
 
 **We recommend starting in a project chat in the Codex desktop app or the Code tab of Claude Desktop.** Use Resonance (RES) there to draft a social post in your voice, revise a caption, or review wording before you publish. For your first draft, all you need is the extracted RES folder and your signed-in assistant app.
 
-**[Download RES for Codex or Claude Code (source ZIP)](https://github.com/Bill-Viking/resonance/releases/download/v0.1.0/Resonance-0.1.0-source.zip)** · [Illustrated user manual](static/guide/USING-RES.md)
+**[Download RES for Codex or Claude Code (source ZIP)](https://github.com/Bill-Viking/resonance/releases/download/v0.1.1/Resonance-0.1.1-source.zip)** · [Illustrated user manual](static/guide/USING-RES.md)
 
 ![Illustrated app paths. In Codex, select the Resonance project and start a chat. In Claude Desktop, choose Code, Local and the Resonance folder. Both paths lead to a caption draft in the same chat.](static/guide/project-chat.jpg)
 
@@ -25,7 +25,7 @@ Both drafts appear in the same conversation. Pick one and ask for a change, such
 
 For a visual workspace with saved accounts, posts and reports, ask in your RES chat, **“Start the local RES dashboard from this folder.”** The dashboard runs on your computer and stores the items you save there.
 
-On Windows you can also download the [signed Windows x64 ZIP](https://github.com/Bill-Viking/resonance/releases/download/v0.1.0/Resonance-0.1.0-windows-x86_64-signed.zip), extract the entire folder and open `Resonance.exe`. It includes Python. The standalone Apple Silicon app is awaiting Apple signing and notarization. [Desktop guide](docs/DESKTOP.md)
+On Windows you can also download the [signed Windows x64 ZIP](https://github.com/Bill-Viking/resonance/releases/download/v0.1.1/Resonance-0.1.1-windows-x86_64-signed.zip), extract the entire folder and open `Resonance.exe`. It includes Python. The standalone Apple Silicon app is awaiting Apple signing and notarization. [Desktop guide](docs/DESKTOP.md)
 
 ### Start the dashboard from source
 
@@ -114,6 +114,11 @@ Each post gets one card showing the saved text with the flagged words marked. As
 Resonance is careful about what it claims. Clicking a button never changes a platform. "Deleted" appears only after the result was checked on the platform itself; until then the card says what is true — asked, done by you and not yet verified, or blocked, with the reason and the next move.
 
 Before an assistant edit or removal starts, a fresh account check must match the saved identity and the source's author. The action preview shows the intended account, its boundary and the assistant's dated observation together. Missing, mismatched or expired checks hold the action; an alternate account is never substituted automatically. The assistant observes your browser's sign-in through its own tools; Resonance cannot see or monitor that sign-in itself.
+
+For several queued deletions, review one named list with each account, source,
+full text and deletion consequence. One yes covers those exact items. Your
+assistant checks each identity and records each outcome separately. Adding an
+item takes a new decision. [Deletion batches](ASSISTANT.md#several-deletions-reviewed-together)
 
 Edit availability is checked for each exact post. Cards show the assistant’s dated observation and reason; unknown stays unknown. Assistant edits require fresh available text-edit controls as well as the account match. When editing is unavailable, Res offers Keep, a follow-up reply draft or a separate-post draft. These drafts stay in the current tab for copying and separate review; Res does not publish them or remove the original.
 

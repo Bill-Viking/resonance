@@ -12,6 +12,9 @@ approved asset.
 Internal session plates are not public signatures.
 Preparing a draft does not authorize publication or retroactive changes.
 
+For a Substack notice, start with the article permalink verified by the
+Substack assistant and follow [the handoff](AUTHORING.md#announcing-a-substack-article).
+
 For an authorized image post, follow [the posting workflow](AUTHORING.md#recovering-an-image-post)
 in the same job. “Post to Instagram” leaves the linked sharing choice open.
 Use this person's instructions and the account and audience in the composer.
@@ -27,6 +30,9 @@ selected conversation, follow **Social inbox assistance** in
 You were asked to run their check, bring in their posts, or carry out an edit or deletion they asked for.
 
 Read [ASSISTANT.md](ASSISTANT.md) in full, then follow it. It is the whole contract: the steps, every command, the report shape and the safety rules. Nothing in this file adds to it or overrides it.
+
+For several exact deletion requests reviewed together, use the
+[named deletion batch](ASSISTANT.md#several-deletions-reviewed-together).
 
 ## You are changing the source
 

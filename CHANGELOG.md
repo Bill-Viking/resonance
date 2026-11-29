@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.1
+
+- A Facebook delivery that never appears can be closed as unresolved. The original image, attempt and any Instagram receipt stay in the same job for later reconciliation.
+- Direct and linked Facebook submissions check the displayed account and audience against the approved preview. The receipt distinguishes delivery from the audience the published post actually shows.
+- For Substack notices, the writing assistant hands the verified article permalink to RES. The social draft uses the author's chosen caption credit and artwork for that notice.
+- One confirmation covers the exact items in a named deletion batch. The bundled assistant helper checks each item and saves a combined receipt. After an interruption, the original attempt is available for verification.
+
 ## 0.1.0
 
 - Open the RES project in Codex or Claude Code to draft a post or revise a caption in chat. The signed Windows x64 download includes the optional local dashboard.

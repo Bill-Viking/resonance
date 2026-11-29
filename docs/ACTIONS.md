@@ -54,6 +54,22 @@ Read `monitor.py --work` from the project folder before the run. It distinguishe
 
 Keep and user attestation withdraw not-yet-started work. They cannot promise that an action already in progress stopped. Preserve the attempt and any observations. If evidence changes or a target becomes stale before intake, retain the rejected report privately; investigate the current target and report the discrepancy without rewriting snapshots or reviving cancelled work.
 
+## Named deletion batches
+
+The assistant can show one named preview with the account, exact source, full
+live text and deletion consequence for each queued item. The batch helper
+records the user's decision against the digest of that ordered list. New or
+changed items need a fresh decision. Cancellation withdraws permission for
+remaining starts. Already-started items keep their attempt IDs for verification.
+
+The helper uses the existing identity check and durable start. The last look
+reads the current flags from the outer request snapshot, and the attempt ID
+and state from the nested request. Only the immediate response to a successful
+new start can permit one provider click. Reading batch status after a lost
+reply never reissues permission. Receipts update the original requests using
+the same outcome validation as monitoring reports. A combined receipt includes
+unfinished and uncertain items. [Assistant batch procedure](../ASSISTANT.md#several-deletions-reviewed-together)
+
 ## Reports and backups
 
 [The monitoring contract](MONITORING.md) defines optional exact-target outcomes for requests and attestations: verified, blocked, reopened or unknown. All outcomes and the complete report validate before one transaction commits. Exact replay is harmless after the first intake changes the target's state. Unknown targets, contradictory outcomes, cross-account mismatches and stale/cancelled execution targets fail without partial intake.

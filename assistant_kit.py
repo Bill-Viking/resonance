@@ -13,7 +13,7 @@ import tempfile
 
 MANIFEST_NAME = 'ASSISTANT-KIT-MANIFEST.json'
 REQUIRED = frozenset('''AGENTS.md ASSISTANT.md AUTHORING.md CHANGELOG.md INTEGRATIONS.md
-LICENSE PRODUCT.md README.md SECURITY.md VERSION assistant_kit.py image_post.py monitor.py policy.py
+LICENSE PRODUCT.md README.md SECURITY.md VERSION assistant_kit.py delete_batch_cli.py deletion_batch.py image_post.py monitor.py policy.py
 reader_checks.py samples.py server.py workflow.py docs/ACTIONS.md docs/MONITORING.md
 docs/SAFE-WORK.md docs/FACEBOOK-DISCOVERY.md skills/res-work-safe/SKILL.md
 skills/res-work-safe/agents/openai.yaml skills/res-work-safe/scripts/check_coverage.py
@@ -293,3 +293,27 @@ def ensure(root: Path, destination=None, frozen=None, *, data_directory=None) ->
         return target
     except (OSError, ValueError, RuntimeError):
         raise KitError(REPAIR) from None
+
+
+def installed_batch_helper(root, destination=None):
+    """Find the installed kit matching these public files without creating one."""
+    root = Path(root).resolve(strict=True)
+    contents = {name: _read_file(_bundle_file(root, name), MAX_KIT_BYTES)
+                for name in PUBLIC if (root / name).exists()}
+    raw = make_manifest(contents)
+    manifest = _parse_manifest(raw)
+    base = _destination(root, destination, None)
+    target = base / (manifest['version'] + '-' + _digest(raw))
+    if not os.path.lexists(target):
+        raise KitError('No installed assistant kit matches this source checkout.')
+    _validate_published(target, manifest['files'])
+    return target / 'delete_batch_cli.py'
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] != ['--batch-helper-path']:
+        sys.exit('Use --batch-helper-path to locate the matching installed helper.')
+    try:
+        print(installed_batch_helper(Path(__file__).parent))
+    except (OSError, ValueError, RuntimeError) as error:
+        sys.exit(str(error))

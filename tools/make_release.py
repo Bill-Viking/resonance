@@ -11,7 +11,7 @@ import sys
 
 
 ROOT_FILES = frozenset('''AGENTS.md ASSISTANT.md AUTHORING.md CHANGELOG.md INTEGRATIONS.md LICENSE
-PRODUCT.md README.md SECURITY.md THIRD-PARTY-NOTICES.txt VERSION assistant_kit.py image_post.py monitor.py policy.py reader_checks.py release.json
+PRODUCT.md README.md SECURITY.md THIRD-PARTY-NOTICES.txt VERSION assistant_kit.py delete_batch_cli.py deletion_batch.py image_post.py monitor.py policy.py reader_checks.py release.json
 requirements.txt resonance resonance.bat samples.py server.py workflow.py .gitattributes .gitignore'''.split())
 PUBLIC_DIRECTORIES = ('static/', 'examples/', 'tests/', 'mac-launcher/')
 PUBLIC_DOCS = frozenset(('docs/ACTIONS.md', 'docs/DESKTOP.md', 'docs/MONITORING.md', 'docs/READER-PRIVACY.md',

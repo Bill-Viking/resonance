@@ -78,6 +78,45 @@ RES identifies only the work the external assistant contributed. Never replace
 it with an internal session's persona, model, vendor, machine or operational
 banner. Preserve the user's and other authors' existing credits.
 
+## Announcing a Substack article
+
+The Substack assistant publishes the article, opens its published permalink
+and checks that the page shows the intended article. It hands RES the verified
+permalink and title, along with any wording, artwork and destination choices
+the author already approved. If the handoff contains only a draft, preview or
+publication homepage, ask for the verified article permalink before preparing
+a notice with a link.
+
+Use that permalink in the social draft. Read the author's saved credit choice
+and apply their instructions for this notice, including any standing choice
+specific to their Substack notices. A custom caption credit appears once, on
+its own line. Keep the article link in the body of the notice. Include a
+graphic only when the applicable choice calls for the author's approved asset.
+Keep internal session labels out of both the caption and the artwork.
+
+Preparing the notice ends with a draft unless the author has also authorized
+social posting. For an authorized image post, continue in the same job through
+the [posting workflow](#recovering-an-image-post). Carry forward approvals
+that cover the actual preview. Verify each requested destination separately.
+
+**Attribution example.** An author hands over the verified article link
+`https://ridge.example/p/lake-light`. Their saved profile requests a graphic,
+but their current instruction for these notices is “Keep the artwork clean.
+End each caption with `-RES https://example.org/ridge/assistant`.” The draft
+for each destination reads
+
+```text
+The light on the lake changed between the two photographs.
+https://ridge.example/p/lake-light
+
+-RES https://example.org/ridge/assistant
+```
+
+The preview shows the supplied photograph without a footer. If this author
+says “skip the credit on this one,” the draft ends at the article link. A
+different author with the default settings also gets the article link and
+their own artwork without added credit.
+
 ## Mentioning someone on Facebook
 
 When someone asks to “tag them in the post,” “@ them” or “mention them,” put
@@ -242,7 +281,11 @@ below. Keep plan and evidence files private and outside the project.
    once after a successful command. If the preview drifted, reconcile the
    change first. When attachment and the decision to publish occur at different
    times, `preview` can still checkpoint a visible attachment. That checkpoint
-   alone grants no authority to publish.
+   alone grants no authority to publish. On the older `preview` then `submit`
+   path, save the displayed audience in the plan and record matching approval
+   with `approve` before submission. For direct Facebook, supply the active
+   Facebook profile and its displayed `--audience`. For a linked share,
+   supply the displayed `--facebook-profile` and `--facebook-audience`.
 
 **Change the plan.** Use `revise lake-photo --version N --plan changes.json`
 for a new destination or a correction. For example, adding a linked Facebook
@@ -286,9 +329,16 @@ Never start a fresh job to work around a pending or verified destination.
 
    | `result` | Evidence from this destination | Next action |
    | --- | --- | --- |
-   | `published` | `author_profile`, original `permalink`, exact `caption`, and `matched_image_sha256` identifying the local image visually matched in the published post. Include `audience` when the published item displays it. Platforms may re-encode the image. | Save the receipt and skip this destination on retries. If the displayed audience differs from the plan, record `unknown` with the discrepancy and tell the user. |
+   | `published` | `author_profile`, original `permalink`, exact `caption`, and `matched_image_sha256` identifying the local image visually matched in the published post. Open the post and inspect its audience. On Facebook supply the exact visible `audience` or `audience_unavailable: true` when the post shows no label. | Report the delivery link. For Facebook, name any difference between the expected and displayed audience. Say when the published audience could not be checked or the original plan lacked a label. Skip a delivered destination on retries. |
    | `absent` | `recent_posts_checked: true`, `prior_action_settled: true`, and `composer` set to `empty` or `selected_image`. For a matching preview include its `matched_image_sha256`. After a submission, also give the platform's explicit failure in `submission_failure`. | Follow the returned phase. Attach only to an empty composer. Reuse a matching preview. |
    | `unknown` | Describe the missing or conflicting evidence. A timeout, processing notice or empty timeline alone leaves submission unresolved. | Hold this destination and continue checking the others. |
+   | `unresolved` | For a Facebook submission with no delivery or failure evidence, inspect the correct account's recent posts, supply `recent_posts_checked: true` and describe what you saw. | Close checking for this destination. Report “Facebook delivery unresolved” alongside any verified Instagram link. Keep the job and original attempt. Closure gives no permission to retry. |
+
+If a matching post appears later, use `observe` with its published evidence
+in the same job. If the platform later explicitly confirms failure, check the
+settled composer and recent posts before recording `absent`. Retry only an
+outstanding authorized destination. When Instagram is already verified,
+never repeat its publish click to reach Facebook.
 
 Repeat an expired destination check before retrying. Report which account
 published which image, with each verified link, and name

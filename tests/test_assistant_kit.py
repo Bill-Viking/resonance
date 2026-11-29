@@ -94,7 +94,11 @@ class KitTests(unittest.TestCase):
         self.assertIn('skills', directories)
         manifest = json.loads((stage / kit.MANIFEST_NAME).read_bytes())
         self.assertEqual(set(manifest['files']), kit.PUBLIC)
+        with self.assertRaisesRegex(kit.KitError, 'No installed assistant kit'):
+            kit.installed_batch_helper(root, self.output)
+        self.assertFalse(self.output.exists())
         target = kit.ensure(stage, self.output, frozen=True)
+        self.assertEqual(kit.installed_batch_helper(root, self.output), target / 'delete_batch_cli.py')
         for name in REVIEW_FILES:
             self.assertEqual((target / name).read_bytes(), contents[name], name)
 

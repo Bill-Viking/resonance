@@ -99,12 +99,15 @@ def measure(source, workflow, case, folder):
         counts['publish_clicks'] += 1
         for platform in destinations:
             assert state['destinations'][platform]['submissions'] == 1
-            evidence.write_text(json.dumps({
+            observation = {
                 'profile': PROFILES[platform], 'checked_at': datetime.now(timezone.utc).isoformat(),
                 'result': 'published', 'detail': 'Matched the simulated destination post.',
                 'author_profile': PROFILES[platform], 'permalink': LINKS[platform],
                 'caption': CAPTION, 'matched_image_sha256': image_hash,
-            }), encoding='utf-8')
+            }
+            if platform == 'Facebook' and workflow == 'revised':
+                observation['audience'] = AUDIENCES[platform]
+            evidence.write_text(json.dumps(observation), encoding='utf-8')
             act('observe', platform, '--evidence', str(evidence))
             receipts[platform] = state['destinations'][platform]['permalink']
     assert receipts == LINKS
