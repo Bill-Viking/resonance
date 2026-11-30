@@ -1,19 +1,24 @@
-# Use Resonance inside Codex or Claude Code
+# Resonance
 
-**We recommend starting in a project chat in the Codex desktop app or the Code tab of Claude Desktop.** Use Resonance (RES) there to draft a social post in your voice, revise a caption, or review wording before you publish. For your first draft, all you need is the extracted RES folder and your signed-in assistant app.
+Use Resonance to draft social posts, revise captions and review your public writing.
 
-**[Download RES for Codex or Claude Code (source ZIP)](https://github.com/Bill-Viking/resonance/releases/download/v0.1.1/Resonance-0.1.1-source.zip)** · [Illustrated user manual](static/guide/USING-RES.md)
+| Download | What to open first |
+| --- | --- |
+| **[Mac — source ZIP](https://github.com/Bill-Viking/resonance/releases/download/v0.1.1/Resonance-0.1.1-source.zip)** | Double-click the ZIP in Finder. Open the extracted `Resonance-0.1.1` folder in **Codex** or **Claude Code** and start a project chat. |
+| **[Windows x64 — signed dashboard ZIP](https://github.com/Bill-Viking/resonance/releases/download/v0.1.1/Resonance-0.1.1-windows-x86_64-signed.zip)** | In File Explorer, right-click the ZIP and choose **Extract All**. Open the extracted `Resonance` folder and double-click **`Resonance.exe`**. The dashboard opens in your browser. |
 
-![Illustrated app paths. In Codex, select the Resonance project and start a chat. In Claude Desktop, choose Code, Local and the Resonance folder. Both paths lead to a caption draft in the same chat.](static/guide/project-chat.jpg)
+For a project chat on Windows, [download the source ZIP](https://github.com/Bill-Viking/resonance/releases/download/v0.1.1/Resonance-0.1.1-source.zip) and open the extracted folder in Codex or Claude Code. The Windows dashboard includes Python. The standalone Mac app is awaiting Apple signing and notarization. [Illustrated user manual](static/guide/USING-RES.md)
 
 ## Start in Codex or Claude Code
 
-Extract the ZIP. Find the folder containing `AUTHORING.md` and `ASSISTANT.md`. You can rename that folder **Resonance** to make it easy to find in the sidebar.
+For a first draft, all you need is the extracted source folder and your signed-in assistant app. Look for the folder containing `AUTHORING.md` and `ASSISTANT.md`.
 
 | In your app | Open a RES chat |
 | --- | --- |
 | **Codex** | Add the extracted folder as a local project. Select it in the sidebar and start a chat under that project. |
 | **Claude Code** | Open **Claude Desktop → Code → Local → Open folder**. Choose the extracted folder and start a local session there. |
+
+![Illustrated app paths. In Codex, select the Resonance project and start a chat. In Claude Desktop, choose Code, Local and the Resonance folder. Both paths lead to a caption draft in the same chat.](static/guide/project-chat.jpg)
 
 Paste this into either chat.
 
@@ -23,9 +28,7 @@ Both drafts appear in the same conversation. Pick one and ask for a change, such
 
 ## Open the optional web dashboard
 
-For a visual workspace with saved accounts, posts and reports, ask in your RES chat, **“Start the local RES dashboard from this folder.”** The dashboard runs on your computer and stores the items you save there.
-
-On Windows you can also download the [signed Windows x64 ZIP](https://github.com/Bill-Viking/resonance/releases/download/v0.1.1/Resonance-0.1.1-windows-x86_64-signed.zip), extract the entire folder and open `Resonance.exe`. It includes Python. The standalone Apple Silicon app is awaiting Apple signing and notarization. [Desktop guide](docs/DESKTOP.md)
+For a visual workspace with saved accounts, posts and reports, ask in your RES chat, **“Start the local RES dashboard from this folder.”** The dashboard runs on your computer and stores the items you save there. [Desktop guide](docs/DESKTOP.md)
 
 ### Start the dashboard from source
 
